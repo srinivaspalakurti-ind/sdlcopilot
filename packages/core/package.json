@@ -6,8 +6,29 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
-  "publishConfig": { "access": "public" }
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/srinivaspalakurti-ind/sdlcopilot.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/srinivaspalakurti-ind/sdlcopilot#readme",
+  "bugs": {
+    "url": "https://github.com/srinivaspalakurti-ind/sdlcopilot/issues"
+  },
+  "author": "Srinivasu Palakurti <srinivas.palakurti@gmail.com>"
 }
