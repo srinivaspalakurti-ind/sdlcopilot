@@ -23,6 +23,25 @@ describe("applyManagedSections", () => {
     expect(out).toContain("<!-- sdlcopilot:start a -->");
   });
 
+  it("removes managed blocks that are no longer generated, keeping everything else", () => {
+    const first = applyManagedSections(undefined, "Doc", { a: "keep", b: "stale", c: "keep too" });
+    const withNotes = first.replace("# Doc", "# Doc\n\nIntro by hand.");
+    const out = applyManagedSections(withNotes, "Doc", { a: "keep", c: "keep too" });
+    expect(out).not.toContain("stale");
+    expect(out).not.toContain("sdlcopilot:start b");
+    expect(out).toContain("Intro by hand.");
+    expect(out).toContain("<!-- sdlcopilot:start a -->");
+    expect(out).toContain("<!-- sdlcopilot:start c -->");
+    expect(out).not.toMatch(/\n{3,}/);
+    expect(applyManagedSections(out, "Doc", { a: "keep", c: "keep too" })).toBe(out);
+  });
+
+  it("removes a stale block at the end of the file cleanly", () => {
+    const first = applyManagedSections(undefined, "Doc", { a: "keep", z: "stale" });
+    const out = applyManagedSections(first, "Doc", { a: "keep" });
+    expect(out.endsWith("<!-- sdlcopilot:end a -->\n")).toBe(true);
+  });
+
   it("is idempotent", () => {
     const once = applyManagedSections(undefined, "Doc", { a: "x", b: "y" });
     expect(applyManagedSections(once, "Doc", { a: "x", b: "y" })).toBe(once);

@@ -33,6 +33,18 @@ export function applyManagedSections(
       missing.push(block(id, text));
     }
   }
+  // Blocks we wrote earlier that are no longer generated are removed, so stale content cannot linger.
+  let removed = false;
+  result = result.replace(
+    /\n*<!-- sdlcopilot:start ([\w-]+) -->[\s\S]*?<!-- sdlcopilot:end \1 -->\n*/g,
+    (match, id: string) => {
+      if (Object.hasOwn(sections, id)) return match;
+      removed = true;
+      return "\n\n";
+    },
+  );
+  if (removed) result = `${result.replace(/\n{3,}/g, "\n\n").replace(/\s*$/, "")}\n`;
+
   if (missing.length > 0) {
     result = `${result.replace(/\s*$/, "")}\n\n${missing.join("\n\n")}\n`;
   }

@@ -94,7 +94,19 @@ async function walk(root: string, ignored: Set<string>, excludePaths: Set<string
   return files;
 }
 
+export interface ScanResult {
+  model: ProjectModel;
+  /** Repo-relative paths of all scanned files. */
+  files: string[];
+  /** Workspace package directory -> package name. */
+  workspaceDirs: Map<string, string>;
+}
+
 export async function scanProject(root: string): Promise<ProjectModel> {
+  return (await scanDetailed(root)).model;
+}
+
+export async function scanDetailed(root: string): Promise<ScanResult> {
   const ignored = new Set([...ALWAYS_IGNORED, ...(await readGitignoreNames(root))]);
   // Generated files are excluded so they can never influence their own content.
   const files = await walk(root, ignored, new Set(GENERATED_PATHS));
@@ -145,7 +157,8 @@ export async function scanProject(root: string): Promise<ProjectModel> {
     .filter((d) => !d.startsWith("."))
     .sort();
 
-  return {
+  const workspaceDirs = await resolveWorkspaces(root, workspaces);
+  const model: ProjectModel = {
     name: pkg.name ?? root.split("/").filter(Boolean).pop() ?? "project",
     description: pkg.description,
     languages,
@@ -159,6 +172,7 @@ export async function scanProject(root: string): Promise<ProjectModel> {
     ci,
     topLevelDirs,
     fileCount: files.length,
-    graph: await buildGraph(root, files, await resolveWorkspaces(root, workspaces)),
+    graph: await buildGraph(root, files, workspaceDirs),
   };
+  return { model, files, workspaceDirs };
 }

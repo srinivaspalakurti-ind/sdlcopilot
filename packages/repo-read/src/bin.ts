@@ -5,6 +5,7 @@ run(process.argv.slice(2), {
   log: (m) => console.log(m),
   error: (m) => console.error(m),
   cwd: process.cwd(),
+  env: process.env,
 }).then(
   (code) => {
     process.exitCode = code;

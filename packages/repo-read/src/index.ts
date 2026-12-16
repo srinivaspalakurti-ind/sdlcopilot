@@ -1,9 +1,15 @@
-export { scanProject } from "./scan.js";
+export { scanProject, scanDetailed } from "./scan.js";
+export type { ScanResult } from "./scan.js";
 export { generateFiles } from "./generate.js";
 export type { GeneratedFile } from "./generate.js";
 export { init } from "./init.js";
-export type { InitResult } from "./init.js";
+export type { InitResult, InitOptions, InitReport, EnrichmentReport } from "./init.js";
 export { renderMermaid } from "./diagram.js";
 export type { MermaidResult } from "./diagram.js";
 export { buildGraph, extractImports } from "./graph.js";
-export type { ProjectModel, ModuleGraph } from "@sdlcopilot/core";
+export { buildContext } from "./context.js";
+export type { Context, ContextFile } from "./context.js";
+export { enrich, parseEnrichment, loadEnrichment, saveEnrichment } from "./enrich.js";
+export { redact, isSensitivePath } from "./redact.js";
+export { createAnthropicProvider, createProvider, DEFAULT_MODEL } from "./providers.js";
+export type { ProjectModel, ModuleGraph, LlmProvider, LlmRequest, Enrichment } from "@sdlcopilot/core";

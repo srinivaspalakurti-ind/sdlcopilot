@@ -63,7 +63,7 @@ export async function resolveWorkspaces(root: string, patterns: string[]): Promi
   return result;
 }
 
-function moduleOf(file: string, workspaceDirs: string[]): string {
+export function moduleOf(file: string, workspaceDirs: string[]): string {
   for (const dir of workspaceDirs) if (file.startsWith(`${dir}/`)) return dir;
   const parts = file.split("/");
   if (parts[0] === "src") return parts.length > 2 ? `src/${parts[1]}` : "src";

@@ -1,4 +1,4 @@
-import type { ProjectModel } from "@sdlcopilot/core";
+import type { Enrichment, ProjectModel } from "@sdlcopilot/core";
 import { renderMermaid } from "./diagram.js";
 
 export interface GeneratedFile {
@@ -10,13 +10,23 @@ export interface GeneratedFile {
 const runScript = (m: ProjectModel, name: string) =>
   m.packageManager === "npm" || !m.packageManager ? `npm run ${name}` : `${m.packageManager} run ${name}`;
 
-function overview(m: ProjectModel): string {
+const code = (paths: string[]) => paths.map((p) => `\`${p}\``).join(", ");
+
+function overview(m: ProjectModel, e?: Enrichment): string {
   const langs = Object.entries(m.languages)
     .sort((a, b) => b[1] - a[1])
     .map(([l, n]) => `${l} (${n} files)`)
     .join(", ");
   const lines = [`## Overview`, ""];
   lines.push(m.description ? `**${m.name}**: ${m.description}` : `**${m.name}**`);
+  if (e?.summary) {
+    lines.push(
+      "",
+      e.summary.text,
+      "",
+      `_Written by an LLM (${e.model}) from ${code(e.summary.evidence)}. Review before relying on it._`,
+    );
+  }
   if (langs) lines.push("", `- Languages: ${langs}`);
   if (m.frameworks.length) lines.push(`- Stack: ${m.frameworks.join(", ")}`);
   if (m.packageManager) lines.push(`- Package manager: ${m.packageManager}`);
@@ -34,9 +44,14 @@ function commands(m: ProjectModel): string {
 
 function structure(m: ProjectModel): string {
   const lines = ["## Structure", ""];
-  if (m.entrypoints.length) lines.push(`- Entrypoints: ${m.entrypoints.map((e) => `\`${e}\``).join(", ")}`);
+  if (m.entrypoints.length) lines.push(`- Entrypoints: ${code(m.entrypoints)}`);
   if (m.topLevelDirs.length) lines.push(`- Top-level directories: ${m.topLevelDirs.map((d) => `\`${d}/\``).join(", ")}`);
   return lines.join("\n");
+}
+
+function conventions(e: Enrichment): string {
+  const items = e.conventions.map((c) => `- ${c.text} (${code(c.evidence)})`);
+  return ["## Conventions", "", ...items, "", `_Written by an LLM (${e.model}). Review before relying on it._`].join("\n");
 }
 
 function testing(m: ProjectModel): string {
@@ -48,26 +63,27 @@ function testing(m: ProjectModel): string {
 }
 
 function architectureLink(m: ProjectModel): string {
-  const top = [...m.graph.modules].sort((a, b) => b.files - a.files).slice(0, 5).map((x) => `\`${x.id}\``);
+  const top = [...m.graph.modules].sort((a, b) => b.files - a.files).slice(0, 5).map((x) => x.id);
   return [
     "## Architecture",
     "",
-    `See [docs/architecture.md](docs/architecture.md) for the module diagram. Largest modules: ${top.join(", ")}.`,
+    `See [docs/architecture.md](docs/architecture.md) for the module diagram. Largest modules: ${code(top)}.`,
   ].join("\n");
 }
 
-function sharedSections(m: ProjectModel): Record<string, string> {
+function sharedSections(m: ProjectModel, e?: Enrichment): Record<string, string> {
   const sections: Record<string, string> = {
-    overview: overview(m),
+    overview: overview(m, e),
     commands: commands(m),
     structure: structure(m),
   };
   if (m.graph.modules.length > 0) sections["architecture"] = architectureLink(m);
+  if (e?.conventions.length) sections["conventions"] = conventions(e);
   sections["testing"] = testing(m);
   return sections;
 }
 
-function architectureFile(m: ProjectModel): GeneratedFile {
+function architectureFile(m: ProjectModel, e?: Enrichment): GeneratedFile {
   const { mermaid, omitted } = renderMermaid(m.graph);
   const diagram = ["## Module diagram", "", "```mermaid", mermaid, "```"];
   diagram.push(
@@ -77,12 +93,24 @@ function architectureFile(m: ProjectModel): GeneratedFile {
   if (omitted > 0) diagram.push("", `${omitted} smaller modules are not shown.`);
 
   const deps = new Map<string, string[]>();
-  for (const e of m.graph.edges) deps.set(e.from, [...(deps.get(e.from) ?? []), e.to]);
+  for (const edge of m.graph.edges) deps.set(edge.from, [...(deps.get(edge.from) ?? []), edge.to]);
+  const purposes = new Map((e?.modules ?? []).map((n) => [n.id, n]));
+  const withPurpose = purposes.size > 0;
   const rows = m.graph.modules.map((mod) => {
-    const to = (deps.get(mod.id) ?? []).map((d) => `\`${d}\``).join(", ") || "-";
-    return `| \`${mod.id}\` | ${mod.files} | ${to} |`;
+    const to = code(deps.get(mod.id) ?? []) || "-";
+    const row = `| \`${mod.id}\` | ${mod.files} | ${to} |`;
+    if (!withPurpose) return row;
+    const note = purposes.get(mod.id);
+    return `${row} ${note ? `${note.purpose.replace(/\|/g, "\\|")} (${code(note.evidence)})` : "-"} |`;
   });
-  const table = ["## Modules", "", "| Module | Files | Imports from |", "|---|---|---|", ...rows];
+  const table = [
+    "## Modules",
+    "",
+    `| Module | Files | Imports from |${withPurpose ? " Purpose |" : ""}`,
+    `|---|---|---|${withPurpose ? "---|" : ""}`,
+    ...rows,
+  ];
+  if (withPurpose && e) table.push("", `_Purposes written by an LLM (${e.model}). Review before relying on them._`);
 
   return {
     path: "docs/architecture.md",
@@ -91,15 +119,9 @@ function architectureFile(m: ProjectModel): GeneratedFile {
   };
 }
 
-export function generateFiles(m: ProjectModel): GeneratedFile[] {
-  const shared = sharedSections(m);
-  const files = generateCore(m, shared);
-  if (m.graph.modules.length > 0) files.push(architectureFile(m));
-  return files;
-}
-
-function generateCore(m: ProjectModel, shared: Record<string, string>): GeneratedFile[] {
-  return [
+export function generateFiles(m: ProjectModel, enrichment?: Enrichment): GeneratedFile[] {
+  const shared = sharedSections(m, enrichment);
+  const files: GeneratedFile[] = [
     { path: "CLAUDE.md", title: `${m.name}: Claude Code guide`, sections: shared },
     { path: "AGENTS.md", title: `${m.name}: Agent guide`, sections: shared },
     {
@@ -119,4 +141,6 @@ function generateCore(m: ProjectModel, shared: Record<string, string>): Generate
       },
     },
   ];
+  if (m.graph.modules.length > 0) files.push(architectureFile(m, enrichment));
+  return files;
 }
