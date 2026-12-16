@@ -5,7 +5,7 @@
 
 **sdlcopilot-monorepo**
 
-- Languages: TypeScript (24 files), JavaScript (5 files)
+- Languages: TypeScript (24 files), JavaScript (4 files)
 - Stack: TypeScript, Vitest
 - Package manager: npm
 - CI: GitHub Actions

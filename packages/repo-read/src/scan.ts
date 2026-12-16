@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { promisify } from "node:util";
 import { join, extname } from "node:path";
 import type { PackageManager, ProjectModel } from "@sdlcopilot/core";
 import { GENERATED_PATHS } from "./paths.js";
@@ -94,6 +96,42 @@ async function walk(root: string, ignored: Set<string>, excludePaths: Set<string
   return files;
 }
 
+const execFileAsync = promisify(execFile);
+
+async function git(root: string, args: string[]): Promise<string[]> {
+  const { stdout } = await execFileAsync("git", ["-C", root, ...args, "-z"], {
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return stdout.split("\0").filter(Boolean);
+}
+
+/**
+ * Files git would consider part of the project: tracked plus untracked, minus everything any
+ * .gitignore excludes (nested files, globs and negations included). Returns undefined when the
+ * directory is not in a git repository or git is unavailable.
+ */
+async function gitFiles(root: string): Promise<string[] | undefined> {
+  try {
+    const listed = await git(root, ["ls-files", "--cached", "--others", "--exclude-standard"]);
+    const deleted = new Set(await git(root, ["ls-files", "--deleted"]));
+    return [...new Set(listed)].filter((f) => !deleted.has(f));
+  } catch {
+    return undefined;
+  }
+}
+
+async function listFiles(root: string, exclude: Set<string>): Promise<string[]> {
+  const fromGit = await gitFiles(root);
+  if (fromGit) {
+    return fromGit
+      .filter((f) => !exclude.has(f) && !f.split("/").some((part) => ALWAYS_IGNORED.has(part)))
+      .sort()
+      .slice(0, MAX_FILES);
+  }
+  const ignored = new Set([...ALWAYS_IGNORED, ...(await readGitignoreNames(root))]);
+  return walk(root, ignored, exclude);
+}
+
 export interface ScanResult {
   model: ProjectModel;
   /** Repo-relative paths of all scanned files. */
@@ -107,9 +145,8 @@ export async function scanProject(root: string): Promise<ProjectModel> {
 }
 
 export async function scanDetailed(root: string): Promise<ScanResult> {
-  const ignored = new Set([...ALWAYS_IGNORED, ...(await readGitignoreNames(root))]);
   // Generated files are excluded so they can never influence their own content.
-  const files = await walk(root, ignored, new Set(GENERATED_PATHS));
+  const files = await listFiles(root, new Set(GENERATED_PATHS));
 
   const languages: Record<string, number> = {};
   for (const f of files) {
