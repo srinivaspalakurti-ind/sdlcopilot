@@ -1,6 +1,6 @@
 {
   "name": "@sdlcopilot/core",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Shared types and utilities for SDLCopilot.",
   "license": "MIT",
   "type": "module",
