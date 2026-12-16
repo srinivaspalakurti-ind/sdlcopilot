@@ -1,0 +1,18 @@
+{
+  "name": "@sdlcopilot/repo-read",
+  "version": "0.0.1",
+  "description": "Read a project and generate CLAUDE.md, AGENTS.md and init.md.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "repo-read": "dist/bin.js" },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" },
+  "keywords": ["claude", "agents-md", "claude-md", "ai", "documentation", "cli"],
+  "dependencies": {
+    "@sdlcopilot/core": "0.0.1"
+  }
+}
