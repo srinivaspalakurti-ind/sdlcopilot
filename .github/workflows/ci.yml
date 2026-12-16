@@ -20,3 +20,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Dogfooding: the generated docs in this repo must be up to date.
+      - run: node packages/repo-read/dist/bin.js check

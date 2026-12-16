@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,8 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 describe("repo-read cli", () => {
   it("prints help and version", async () => {
     expect(await run(["--version"], io())).toBe(0);
-    expect(out[0]).toBe("0.0.1");
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    expect(out[0]).toBe(version);
     expect(await run([], io())).toBe(0);
     expect(out[1]).toContain("Usage:");
   });
@@ -50,6 +52,43 @@ describe("repo-read cli", () => {
     out = [];
     await run(["init"], io());
     expect(out.every((l) => l.includes("unchanged"))).toBe(true);
+  });
+
+  it("init writes docs/architecture.md with a mermaid diagram and links it from CLAUDE.md", async () => {
+    await run(["init"], io());
+    const arch = await readFile(join(dir, "docs/architecture.md"), "utf8");
+    expect(arch).toContain("```mermaid\nflowchart LR");
+    expect(arch).toContain("| `src` | 2 |");
+    expect(await readFile(join(dir, "CLAUDE.md"), "utf8")).toContain("docs/architecture.md");
+  });
+
+  it("check fails when files are missing, passes after init, and fails again when the project changes", async () => {
+    expect(await run(["check"], io())).toBe(1);
+    expect(err.join("\n")).toContain("missing: CLAUDE.md");
+
+    await run(["init"], io());
+    out = [];
+    err = [];
+    expect(await run(["check"], io())).toBe(0);
+    expect(out[0]).toContain("up to date");
+
+    await writeFile(join(dir, "src/extra.ts"), "export const x = 1;\n");
+    expect(await run(["check"], io())).toBe(1);
+    expect(err.join("\n")).toContain("out of date: docs/architecture.md");
+  });
+
+  it("diagram prints mermaid", async () => {
+    expect(await run(["diagram"], io())).toBe(0);
+    expect(out[0]).toMatch(/^flowchart LR\n/);
+  });
+
+  it("diagram fails cleanly when there is no JS/TS code", async () => {
+    await run(["init"], io());
+    await rm(join(dir, "src"), { recursive: true });
+    await rm(join(dir, "test"), { recursive: true });
+    err = [];
+    expect(await run(["diagram"], io())).toBe(1);
+    expect(err[0]).toContain("No JavaScript or TypeScript modules");
   });
 
   it("preserves hand-written content on update", async () => {

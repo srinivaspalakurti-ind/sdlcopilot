@@ -1,2 +1,8 @@
-export type { ProjectModel, PackageManager } from "./types.js";
+export type {
+  ProjectModel,
+  PackageManager,
+  ModuleGraph,
+  ModuleNode,
+  ModuleEdge,
+} from "./types.js";
 export { applyManagedSections } from "./managed.js";

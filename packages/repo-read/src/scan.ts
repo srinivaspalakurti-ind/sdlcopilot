@@ -1,6 +1,8 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, extname } from "node:path";
 import type { PackageManager, ProjectModel } from "@sdlcopilot/core";
+import { GENERATED_PATHS } from "./paths.js";
+import { buildGraph, resolveWorkspaces } from "./graph.js";
 
 const ALWAYS_IGNORED = new Set([
   "node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".nuxt",
@@ -74,7 +76,7 @@ async function readGitignoreNames(root: string): Promise<Set<string>> {
   return names;
 }
 
-async function walk(root: string, ignored: Set<string>): Promise<string[]> {
+async function walk(root: string, ignored: Set<string>, excludePaths: Set<string>): Promise<string[]> {
   const files: string[] = [];
   const visit = async (dir: string, rel: string): Promise<void> => {
     if (files.length >= MAX_FILES) return;
@@ -82,6 +84,7 @@ async function walk(root: string, ignored: Set<string>): Promise<string[]> {
     for (const entry of entries) {
       if (ignored.has(entry.name) || entry.isSymbolicLink()) continue;
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+      if (excludePaths.has(relPath)) continue;
       if (entry.isDirectory()) await visit(join(dir, entry.name), relPath);
       else if (entry.isFile()) files.push(relPath);
       if (files.length >= MAX_FILES) return;
@@ -93,7 +96,8 @@ async function walk(root: string, ignored: Set<string>): Promise<string[]> {
 
 export async function scanProject(root: string): Promise<ProjectModel> {
   const ignored = new Set([...ALWAYS_IGNORED, ...(await readGitignoreNames(root))]);
-  const files = await walk(root, ignored);
+  // Generated files are excluded so they can never influence their own content.
+  const files = await walk(root, ignored, new Set(GENERATED_PATHS));
 
   const languages: Record<string, number> = {};
   for (const f of files) {
@@ -155,5 +159,6 @@ export async function scanProject(root: string): Promise<ProjectModel> {
     ci,
     topLevelDirs,
     fileCount: files.length,
+    graph: await buildGraph(root, files, await resolveWorkspaces(root, workspaces)),
   };
 }

@@ -1,14 +1,20 @@
 import { parseArgs } from "node:util";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { init } from "./init.js";
 import { scanProject } from "./scan.js";
+import { renderMermaid } from "./diagram.js";
 
-const VERSION = "0.0.1";
+const VERSION = (
+  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
+).version;
 
 const HELP = `repo-read ${VERSION}
 
 Usage:
-  repo-read init [--dry-run]   Generate or update CLAUDE.md, AGENTS.md and init.md
+  repo-read init [--dry-run]   Generate or update CLAUDE.md, AGENTS.md, init.md, docs/architecture.md
+  repo-read check              Exit 1 if those files are missing or out of date (for CI)
+  repo-read diagram            Print the module diagram as Mermaid
   repo-read scan               Print the detected project model as JSON
 
 Options:
@@ -57,11 +63,31 @@ export async function run(argv: string[], io: Io): Promise<number> {
     io.log(JSON.stringify(await scanProject(root), null, 2));
     return 0;
   }
+  if (command === "diagram") {
+    const model = await scanProject(root);
+    if (model.graph.modules.length === 0) {
+      io.error("No JavaScript or TypeScript modules found.");
+      return 1;
+    }
+    io.log(renderMermaid(model.graph).mermaid);
+    return 0;
+  }
   if (command === "init") {
     const dryRun = values["dry-run"] ?? false;
     const results = await init(root, { dryRun });
     for (const r of results) io.log(`${dryRun ? "[dry-run] " : ""}${r.status.padEnd(9)} ${r.path}`);
     return 0;
+  }
+  if (command === "check") {
+    const results = await init(root, { dryRun: true });
+    const stale = results.filter((r) => r.status !== "unchanged");
+    if (stale.length === 0) {
+      io.log("repo-read files are up to date.");
+      return 0;
+    }
+    for (const r of stale) io.error(`${r.status === "created" ? "missing" : "out of date"}: ${r.path}`);
+    io.error("Run `repo-read init` to update them.");
+    return 1;
   }
   io.error(`Unknown command: ${command}\n\n${HELP}`);
   return 2;

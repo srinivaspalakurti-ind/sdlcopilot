@@ -1,5 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { applyManagedSections } from "@sdlcopilot/core";
 import { generateFiles } from "./generate.js";
 import { scanProject } from "./scan.js";
@@ -23,7 +23,10 @@ export async function init(root: string, opts: { dryRun?: boolean } = {}): Promi
     }
     const next = applyManagedSections(existing, file.title, file.sections);
     const status = existing === undefined ? "created" : existing === next ? "unchanged" : "updated";
-    if (status !== "unchanged" && !opts.dryRun) await writeFile(target, next, "utf8");
+    if (status !== "unchanged" && !opts.dryRun) {
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, next, "utf8");
+    }
     results.push({ path: file.path, status });
   }
   return results;
