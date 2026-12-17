@@ -95,6 +95,8 @@ describe("parseEnrichment", () => {
     expect(SYSTEM_PROMPT).toMatch(/at most 3 files/);
     expect(SYSTEM_PROMPT).toMatch(/Do not report how this documentation tool/);
     expect(SYSTEM_PROMPT).toMatch(/0 to 6 conventions/);
+    expect(SYSTEM_PROMPT).toMatch(/unless a cited file says it is required\s+or enforces it/);
+    expect(SYSTEM_PROMPT).toMatch(/not a rule/);
   });
 
   it("throws on a reply with no valid JSON", () => {

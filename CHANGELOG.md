@@ -10,7 +10,8 @@ All packages are versioned together.
 - The model now sees build and CI config, and up to 5 files per module with at most 2 entry files,
   so large logic files are no longer crowded out by thin `index` and `cli` files.
 - The prompt asks for contributor conventions that are visible in the cited files, and no longer
-  lets the model report the tool's own prompt rules as conventions.
+  lets the model report the tool's own prompt rules as conventions. It must not present how the
+  code happens to be structured as a rule unless a cited file requires or enforces it.
 - Model text can no longer open or close a managed-section marker. Comment delimiters are defused
   with non-breaking hyphens instead of being deleted, so the text still reads correctly.
 
