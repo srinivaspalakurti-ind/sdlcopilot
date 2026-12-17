@@ -5,9 +5,9 @@
 
 **sdlcopilot-monorepo**
 
-SDLCopilot is an open-source, AI-native SDLC toolkit published as npm packages, each covering one stage of the lifecycle. The repo-read package scans a project's files and generates CLAUDE.md, AGENTS.md, init.md and docs/architecture.md, optionally using an LLM to write a summary, module purposes and conventions with evidence. It is used by engineers and AI coding agents who need up-to-date project documentation.
+SDLCopilot is an npm monorepo toolkit that scans a JavaScript/TypeScript project and generates documentation files (CLAUDE.md, AGENTS.md, init.md, docs/architecture.md) describing its structure. It can optionally call an LLM to write summaries, module purposes and conventions, citing evidence files. It is used by developers and AI coding agents who need up-to-date project context.
 
-_Written by an LLM (claude-sonnet-5-5[1m]) from `README.md`, `packages/repo-read/src/cli.ts`. Review before relying on it._
+_Written by an LLM (claude-sonnet-5-5[1m]) from `README.md`, `packages/repo-read/src/cli.ts`, `packages/repo-read/src/generate.ts`. Review before relying on it._
 
 - Languages: TypeScript (24 files), JavaScript (4 files)
 - Stack: TypeScript, Vitest
@@ -49,14 +49,12 @@ See [docs/architecture.md](docs/architecture.md) for the module diagram. Largest
 <!-- sdlcopilot:start conventions -->
 ## Conventions
 
-- Generated documentation content must sit between ` sdlcopilot:start id ` and ` sdlcopilot:end id ` markers so re-running the tool only rewrites those blocks and keeps hand-written text. (`packages/core/src/managed.ts`, `README.md`)
-- Every LLM-produced statement (summary, module purpose, convention) must include an `evidence` array of repo-relative paths copied exactly from the sent file headers; statements without valid evidence are dropped. (`packages/repo-read/src/enrich.ts`)
-- Module ids referenced by the LLM must match ids from the detected module graph exactly. (`packages/repo-read/src/enrich.ts`)
-- Test files live under `packages/*/test/**/*.test.ts` and are run with Vitest. (`vitest.config.ts`)
-- Build and typecheck use TypeScript project references across `packages/core` and `packages/repo-read`. (`vitest.config.ts`)
-- All packages are versioned in lockstep; internal dependency ranges are updated to match whenever a version is set. (`scripts/set-version.mjs`)
-- A release is only valid if the git tag is `vX.Y.Z`, every package's version matches it, and internal dependency ranges match it too. (`scripts/check-release.mjs`)
-- LLM enrichment is opt-in (`--llm`), redacts secrets before sending, and caches its result in `.sdlcopilot/enrichment.json`; without `--llm`, cached results are reused and no model is called. (`README.md`, `packages/repo-read/src/cli.ts`)
+- Build and typecheck use TypeScript project references (tsc -b) across packages/core and packages/repo-read. (`tsconfig.json`, `package.json`, `tsconfig.base.json`)
+- Tests are written with Vitest and must live under packages/*/test/**/*.test.ts; the @sdlcopilot/core import is aliased to its source file in vitest.config.ts. (`vitest.config.ts`, `package.json`)
+- All packages must share the same version, and a release is blocked unless the git tag, package.json versions and internal dependency ranges all match (scripts/check-release.mjs). (`scripts/check-release.mjs`, `scripts/set-version.mjs`, `.github/workflows/release.yml`)
+- On release, @sdlcopilot/core must be published before @sdlcopilot/repo-read because repo-read depends on core. (`.github/workflows/release.yml`)
+- CI must pass typecheck, test and build, then run the CLI's own check command so the repo's generated docs stay up to date with the code (dogfooding). (`.github/workflows/ci.yml`)
+- Generated doc content must stay inside matching <!‑‑ sdlcopilot:start id ‑‑> / <!‑‑ sdlcopilot:end id ‑‑> marker pairs; hand-written text outside those markers is preserved on regeneration. (`packages/core/src/managed.ts`, `README.md`)
 
 _Written by an LLM (claude-sonnet-5-5[1m]). Review before relying on it._
 <!-- sdlcopilot:end conventions -->

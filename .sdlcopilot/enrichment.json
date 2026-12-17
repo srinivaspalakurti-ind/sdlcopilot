@@ -1,20 +1,29 @@
 {
   "version": 1,
   "model": "claude-sonnet-5-5[1m]",
-  "inputHash": "e0c0f68ce9170b4f11e8952b783ab79a40db9bc11180ba917b839cdd18f983cf",
+  "inputHash": "829ebe9a6720b6fba664be2e902b898dd0c92e5feacec9288cdb35f677c7aea3",
   "summary": {
-    "text": "SDLCopilot is an open-source, AI-native SDLC toolkit published as npm packages, each covering one stage of the lifecycle. The repo-read package scans a project's files and generates CLAUDE.md, AGENTS.md, init.md and docs/architecture.md, optionally using an LLM to write a summary, module purposes and conventions with evidence. It is used by engineers and AI coding agents who need up-to-date project documentation.",
+    "text": "SDLCopilot is an npm monorepo toolkit that scans a JavaScript/TypeScript project and generates documentation files (CLAUDE.md, AGENTS.md, init.md, docs/architecture.md) describing its structure. It can optionally call an LLM to write summaries, module purposes and conventions, citing evidence files. It is used by developers and AI coding agents who need up-to-date project context.",
     "evidence": [
       "README.md",
-      "packages/repo-read/src/cli.ts"
+      "packages/repo-read/src/cli.ts",
+      "packages/repo-read/src/generate.ts"
     ]
   },
   "modules": [
     {
-      "id": "packages/core",
-      "purpose": "Defines shared types (ProjectModel, ModuleGraph, LlmProvider, Enrichment) and the managed-section writer used to update generated docs without losing hand-written text.",
+      "id": "(root)",
+      "purpose": "Monorepo configuration, workspace setup, CI/release workflows and version-management scripts.",
       "evidence": [
-        "packages/core/src/index.ts",
+        "package.json",
+        "tsconfig.json",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "packages/core",
+      "purpose": "Defines shared project model and LLM provider types plus the managed-section writer used to update generated docs without clobbering hand-written text.",
+      "evidence": [
         "packages/core/src/types.ts",
         "packages/core/src/llm.ts",
         "packages/core/src/managed.ts"
@@ -22,80 +31,63 @@
     },
     {
       "id": "packages/repo-read",
-      "purpose": "Implements the CLI and logic to scan a repo, build a module import graph, optionally call an LLM for enrichment, and generate CLAUDE.md, AGENTS.md, init.md and docs/architecture.md.",
+      "purpose": "CLI that scans a repository, builds a module import graph, optionally enriches it via an LLM, and generates CLAUDE.md, AGENTS.md, init.md and docs/architecture.md.",
       "evidence": [
         "packages/repo-read/src/cli.ts",
         "packages/repo-read/src/scan.ts",
-        "packages/repo-read/src/generate.ts",
-        "packages/repo-read/src/enrich.ts",
-        "packages/repo-read/src/index.ts"
+        "packages/repo-read/src/generate.ts"
       ]
     },
     {
       "id": "scripts",
-      "purpose": "Holds release helper scripts that set lockstep versions across packages and validate a release tag against package.json versions.",
+      "purpose": "Release helper scripts: lockstep version setting across packages and tag/version consistency checks before publishing.",
       "evidence": [
         "scripts/set-version.mjs",
         "scripts/check-release.mjs"
-      ]
-    },
-    {
-      "id": "(root)",
-      "purpose": "Configures the monorepo build, typecheck, test and clean scripts and the Vitest test runner.",
-      "evidence": [
-        "vitest.config.ts"
       ]
     }
   ],
   "conventions": [
     {
-      "text": "Generated documentation content must sit between ` sdlcopilot:start id ` and ` sdlcopilot:end id ` markers so re-running the tool only rewrites those blocks and keeps hand-written text.",
+      "text": "Build and typecheck use TypeScript project references (tsc -b) across packages/core and packages/repo-read.",
+      "evidence": [
+        "tsconfig.json",
+        "package.json",
+        "tsconfig.base.json"
+      ]
+    },
+    {
+      "text": "Tests are written with Vitest and must live under packages/*/test/**/*.test.ts; the @sdlcopilot/core import is aliased to its source file in vitest.config.ts.",
+      "evidence": [
+        "vitest.config.ts",
+        "package.json"
+      ]
+    },
+    {
+      "text": "All packages must share the same version, and a release is blocked unless the git tag, package.json versions and internal dependency ranges all match (scripts/check-release.mjs).",
+      "evidence": [
+        "scripts/check-release.mjs",
+        "scripts/set-version.mjs",
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "text": "On release, @sdlcopilot/core must be published before @sdlcopilot/repo-read because repo-read depends on core.",
+      "evidence": [
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "text": "CI must pass typecheck, test and build, then run the CLI's own check command so the repo's generated docs stay up to date with the code (dogfooding).",
+      "evidence": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "text": "Generated doc content must stay inside matching <!‑‑ sdlcopilot:start id ‑‑> / <!‑‑ sdlcopilot:end id ‑‑> marker pairs; hand-written text outside those markers is preserved on regeneration.",
       "evidence": [
         "packages/core/src/managed.ts",
         "README.md"
-      ]
-    },
-    {
-      "text": "Every LLM-produced statement (summary, module purpose, convention) must include an `evidence` array of repo-relative paths copied exactly from the sent file headers; statements without valid evidence are dropped.",
-      "evidence": [
-        "packages/repo-read/src/enrich.ts"
-      ]
-    },
-    {
-      "text": "Module ids referenced by the LLM must match ids from the detected module graph exactly.",
-      "evidence": [
-        "packages/repo-read/src/enrich.ts"
-      ]
-    },
-    {
-      "text": "Test files live under `packages/*/test/**/*.test.ts` and are run with Vitest.",
-      "evidence": [
-        "vitest.config.ts"
-      ]
-    },
-    {
-      "text": "Build and typecheck use TypeScript project references across `packages/core` and `packages/repo-read`.",
-      "evidence": [
-        "vitest.config.ts"
-      ]
-    },
-    {
-      "text": "All packages are versioned in lockstep; internal dependency ranges are updated to match whenever a version is set.",
-      "evidence": [
-        "scripts/set-version.mjs"
-      ]
-    },
-    {
-      "text": "A release is only valid if the git tag is `vX.Y.Z`, every package's version matches it, and internal dependency ranges match it too.",
-      "evidence": [
-        "scripts/check-release.mjs"
-      ]
-    },
-    {
-      "text": "LLM enrichment is opt-in (`--llm`), redacts secrets before sending, and caches its result in `.sdlcopilot/enrichment.json`; without `--llm`, cached results are reused and no model is called.",
-      "evidence": [
-        "README.md",
-        "packages/repo-read/src/cli.ts"
       ]
     }
   ]
