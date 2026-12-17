@@ -2,7 +2,7 @@
 
 All packages are versioned together.
 
-## Unreleased
+## 0.1.1
 
 ### @sdlcopilot/repo-read
 - `--llm` works behind gateways: `ANTHROPIC_AUTH_TOKEN` is sent as a bearer token, and
