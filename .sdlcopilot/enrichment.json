@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "model": "claude-sonnet-5-5[1m]",
+  "inputHash": "e0c0f68ce9170b4f11e8952b783ab79a40db9bc11180ba917b839cdd18f983cf",
+  "summary": {
+    "text": "SDLCopilot is an open-source, AI-native SDLC toolkit published as npm packages, each covering one stage of the lifecycle. The repo-read package scans a project's files and generates CLAUDE.md, AGENTS.md, init.md and docs/architecture.md, optionally using an LLM to write a summary, module purposes and conventions with evidence. It is used by engineers and AI coding agents who need up-to-date project documentation.",
+    "evidence": [
+      "README.md",
+      "packages/repo-read/src/cli.ts"
+    ]
+  },
+  "modules": [
+    {
+      "id": "packages/core",
+      "purpose": "Defines shared types (ProjectModel, ModuleGraph, LlmProvider, Enrichment) and the managed-section writer used to update generated docs without losing hand-written text.",
+      "evidence": [
+        "packages/core/src/index.ts",
+        "packages/core/src/types.ts",
+        "packages/core/src/llm.ts",
+        "packages/core/src/managed.ts"
+      ]
+    },
+    {
+      "id": "packages/repo-read",
+      "purpose": "Implements the CLI and logic to scan a repo, build a module import graph, optionally call an LLM for enrichment, and generate CLAUDE.md, AGENTS.md, init.md and docs/architecture.md.",
+      "evidence": [
+        "packages/repo-read/src/cli.ts",
+        "packages/repo-read/src/scan.ts",
+        "packages/repo-read/src/generate.ts",
+        "packages/repo-read/src/enrich.ts",
+        "packages/repo-read/src/index.ts"
+      ]
+    },
+    {
+      "id": "scripts",
+      "purpose": "Holds release helper scripts that set lockstep versions across packages and validate a release tag against package.json versions.",
+      "evidence": [
+        "scripts/set-version.mjs",
+        "scripts/check-release.mjs"
+      ]
+    },
+    {
+      "id": "(root)",
+      "purpose": "Configures the monorepo build, typecheck, test and clean scripts and the Vitest test runner.",
+      "evidence": [
+        "vitest.config.ts"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "text": "Generated documentation content must sit between ` sdlcopilot:start id ` and ` sdlcopilot:end id ` markers so re-running the tool only rewrites those blocks and keeps hand-written text.",
+      "evidence": [
+        "packages/core/src/managed.ts",
+        "README.md"
+      ]
+    },
+    {
+      "text": "Every LLM-produced statement (summary, module purpose, convention) must include an `evidence` array of repo-relative paths copied exactly from the sent file headers; statements without valid evidence are dropped.",
+      "evidence": [
+        "packages/repo-read/src/enrich.ts"
+      ]
+    },
+    {
+      "text": "Module ids referenced by the LLM must match ids from the detected module graph exactly.",
+      "evidence": [
+        "packages/repo-read/src/enrich.ts"
+      ]
+    },
+    {
+      "text": "Test files live under `packages/*/test/**/*.test.ts` and are run with Vitest.",
+      "evidence": [
+        "vitest.config.ts"
+      ]
+    },
+    {
+      "text": "Build and typecheck use TypeScript project references across `packages/core` and `packages/repo-read`.",
+      "evidence": [
+        "vitest.config.ts"
+      ]
+    },
+    {
+      "text": "All packages are versioned in lockstep; internal dependency ranges are updated to match whenever a version is set.",
+      "evidence": [
+        "scripts/set-version.mjs"
+      ]
+    },
+    {
+      "text": "A release is only valid if the git tag is `vX.Y.Z`, every package's version matches it, and internal dependency ranges match it too.",
+      "evidence": [
+        "scripts/check-release.mjs"
+      ]
+    },
+    {
+      "text": "LLM enrichment is opt-in (`--llm`), redacts secrets before sending, and caches its result in `.sdlcopilot/enrichment.json`; without `--llm`, cached results are reused and no model is called.",
+      "evidence": [
+        "README.md",
+        "packages/repo-read/src/cli.ts"
+      ]
+    }
+  ]
+}
