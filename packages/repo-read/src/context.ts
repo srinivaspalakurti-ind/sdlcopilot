@@ -25,6 +25,23 @@ export interface ContextOptions {
 }
 
 const MAX_SOURCE_BYTES = 200_000;
+const MAX_ENTRY_FILES = 2;
+const MAX_WORKFLOWS = 2;
+const CONFIG_FILES = [
+  "package.json",
+  "tsconfig.json",
+  "tsconfig.base.json",
+  "eslint.config.js",
+  "eslint.config.mjs",
+  "eslint.config.ts",
+  ".eslintrc",
+  ".eslintrc.json",
+  ".prettierrc",
+  ".prettierrc.json",
+  "CONTRIBUTING.md",
+  "Makefile",
+  "Dockerfile",
+];
 const ENTRY_NAMES = /^(index|main|app|server|cli|bin)\.[cm]?[jt]sx?$/;
 
 async function pickModuleFiles(
@@ -41,21 +58,30 @@ async function pickModuleFiles(
       /* unreadable file */
     }
   }
-  sized.sort((a, b) => Number(b.entry) - Number(a.entry) || b.size - a.size || a.path.localeCompare(b.path));
-  return sized.slice(0, limit).map((f) => f.path);
+  const bySize = (a: { size: number; path: string }, b: { size: number; path: string }) =>
+    b.size - a.size || a.path.localeCompare(b.path);
+  // Entry files show how a module is used, but they are often thin. Cap them so the
+  // largest files, where the logic usually lives, still get slots.
+  const entries = sized.filter((f) => f.entry).sort(bySize).slice(0, MAX_ENTRY_FILES);
+  const picked = new Set(entries.map((f) => f.path));
+  const rest = sized.filter((f) => !picked.has(f.path)).sort(bySize);
+  return [...entries, ...rest].slice(0, limit).map((f) => f.path);
 }
 
-/** Choose which files the model sees: README, entrypoints, then the key files of each module. */
+/** Choose which files the model sees: README, build and CI config, entrypoints, then the key files of each module. */
 export async function buildContext(root: string, scan: ScanResult, opts: ContextOptions = {}): Promise<Context> {
   const maxChars = opts.maxChars ?? 60_000;
   const perFile = opts.perFileChars ?? 3_000;
-  const perModule = opts.filesPerModule ?? 3;
+  const perModule = opts.filesPerModule ?? 5;
   const { model, files } = scan;
   const fileSet = new Set(files);
   const wsDirs = [...scan.workspaceDirs.keys()].sort((a, b) => b.length - a.length);
 
   const candidates: string[] = [];
   for (const readme of ["README.md", "readme.md", "README"]) if (fileSet.has(readme)) candidates.push(readme);
+  // Build, lint and CI config is where most real contributor rules live, and it is small.
+  for (const name of CONFIG_FILES) if (fileSet.has(name)) candidates.push(name);
+  candidates.push(...files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).slice(0, MAX_WORKFLOWS));
   for (const e of model.entrypoints) {
     const path = posix.normalize(e.replace(/^\.\//, ""));
     if (fileSet.has(path)) candidates.push(path);

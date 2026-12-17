@@ -24,8 +24,9 @@ Options:
   --dry-run          Show what would change without writing. With --llm, lists the files that would be sent
   --llm              Ask a model to write summaries, module purposes and conventions.
                      Sends selected source files (secrets redacted) to the provider. Off by default.
-  --provider <name>  Model provider (default: anthropic; needs ANTHROPIC_API_KEY)
-  --model <id>       Model id (default: ${DEFAULT_MODEL}, or REPO_READ_MODEL)
+  --provider <name>  Model provider (default: anthropic). Needs ANTHROPIC_API_KEY, or
+                     ANTHROPIC_AUTH_TOKEN for a gateway (with ANTHROPIC_BASE_URL)
+  --model <id>       Model id (default: ${DEFAULT_MODEL}; or REPO_READ_MODEL, or ANTHROPIC_MODEL)
   --force            With --llm, call the model even if the input has not changed
   -h, --help         Show help
   -v, --version      Show version
@@ -108,7 +109,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         provider =
           io.provider ??
           (dryRun
-            ? previewProvider(values.provider, values.model ?? io.env?.["REPO_READ_MODEL"])
+            ? previewProvider(values.provider, values.model ?? io.env?.["REPO_READ_MODEL"] ?? io.env?.["ANTHROPIC_MODEL"])
             : createProvider({ provider: values.provider, model: values.model, env: io.env ?? {} }));
       } catch (e) {
         io.error((e as Error).message);

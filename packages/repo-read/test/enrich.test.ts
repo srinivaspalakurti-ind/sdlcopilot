@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { buildContext } from "../src/context.js";
+import { scanDetailed } from "../src/scan.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlmProvider, LlmRequest } from "@sdlcopilot/core";
 import { run } from "../src/cli.js";
-import { parseEnrichment } from "../src/enrich.js";
+import { applyManagedSections } from "@sdlcopilot/core";
+import { parseEnrichment, SYSTEM_PROMPT } from "../src/enrich.js";
 import { createAnthropicProvider, createProvider } from "../src/providers.js";
 import { isSensitivePath, redact } from "../src/redact.js";
 
@@ -70,13 +74,27 @@ describe("parseEnrichment", () => {
     expect(parsed.dropped).toBe(1);
   });
 
-  it("strips text that could break the managed-section markers", () => {
+  it("defuses comment delimiters so model text cannot open or close a marker, but still reads the same", () => {
     const parsed = parseEnrichment(
-      reply({ conventions: [{ text: "A <!-- sdlcopilot:end overview --> B\nC", evidence: ["src/a.ts"] }] }),
+      reply({ conventions: [{ text: "Wrap in <!-- sdlcopilot:end overview --> markers\nlike this", evidence: ["src/a.ts"] }] }),
       allowed,
       modules,
     );
-    expect(parsed.conventions[0]!.text).toBe("A sdlcopilot:end overview B C");
+    const text = parsed.conventions[0]!.text;
+    expect(text).not.toContain("<!--");
+    expect(text).not.toContain("-->");
+    expect(text).toBe("Wrap in <!\u2011\u2011 sdlcopilot:end overview \u2011\u2011> markers like this");
+
+    // Even if it lands in a document, the managed-section writer does not see a marker.
+    const doc = applyManagedSections(undefined, "Doc", { a: text });
+    expect(doc.match(/<!-- sdlcopilot:end overview -->/g)).toBeNull();
+  });
+
+  it("tells the model what counts as evidence and a convention", () => {
+    expect(SYSTEM_PROMPT).toMatch(/merely exists/);
+    expect(SYSTEM_PROMPT).toMatch(/at most 3 files/);
+    expect(SYSTEM_PROMPT).toMatch(/Do not report how this documentation tool/);
+    expect(SYSTEM_PROMPT).toMatch(/0 to 6 conventions/);
   });
 
   it("throws on a reply with no valid JSON", () => {
@@ -123,10 +141,51 @@ describe("anthropic provider", () => {
     expect((err as Error).message).not.toContain("secret-key-xyz");
   });
 
-  it("requires an API key and a known provider", () => {
+  it("requires credentials and a known provider", () => {
     expect(() => createProvider({ env: {} })).toThrow(/ANTHROPIC_API_KEY/);
     expect(() => createProvider({ provider: "other", env: {} })).toThrow(/Unknown provider/);
     expect(createProvider({ env: { ANTHROPIC_API_KEY: "k", REPO_READ_MODEL: "m-2" } }).model).toBe("m-2");
+  });
+
+  it("picks the model from flag, REPO_READ_MODEL, ANTHROPIC_MODEL, then the default", () => {
+    const env = { ANTHROPIC_API_KEY: "k", REPO_READ_MODEL: "from-rr", ANTHROPIC_MODEL: "from-anthropic" };
+    expect(createProvider({ model: "flag", env }).model).toBe("flag");
+    expect(createProvider({ env }).model).toBe("from-rr");
+    expect(createProvider({ env: { ANTHROPIC_API_KEY: "k", ANTHROPIC_MODEL: "from-anthropic" } }).model).toBe("from-anthropic");
+    expect(createProvider({ env: { ANTHROPIC_API_KEY: "k" } }).model).toBe("claude-sonnet-4-6");
+  });
+
+  it("authenticates a gateway with a bearer token and no x-api-key", async () => {
+    let headers: Record<string, string> = {};
+    const provider = createProvider({ env: { ANTHROPIC_AUTH_TOKEN: "tok-1", ANTHROPIC_BASE_URL: "https://gw.test/anthropic" } });
+    expect(provider.name).toBe("anthropic");
+    const direct = createAnthropicProvider({
+      authToken: "tok-1",
+      baseUrl: "https://gw.test/anthropic",
+      fetch: (async (url: string, init: RequestInit) => {
+        headers = init.headers as Record<string, string>;
+        expect(url).toBe("https://gw.test/anthropic/v1/messages");
+        return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }] }));
+      }) as unknown as typeof fetch,
+    });
+    expect(await direct.complete(req)).toBe("ok");
+    expect(headers["authorization"]).toBe("Bearer tok-1");
+    expect(headers["x-api-key"]).toBeUndefined();
+  });
+
+  it("prefers an API key when both are set", async () => {
+    let headers: Record<string, string> = {};
+    const p = createAnthropicProvider({
+      apiKey: "key-1",
+      authToken: "tok-1",
+      fetch: (async (_u: string, init: RequestInit) => {
+        headers = init.headers as Record<string, string>;
+        return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }] }));
+      }) as unknown as typeof fetch,
+    });
+    await p.complete(req);
+    expect(headers["x-api-key"]).toBe("key-1");
+    expect(headers["authorization"]).toBeUndefined();
   });
 });
 
@@ -149,6 +208,68 @@ function fake(reply: string | (() => string) = GOOD_REPLY) {
   };
   return { provider, calls };
 }
+
+describe("context file selection", () => {
+  it("caps entry files so large logic files still get slots", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "repo-read-ctx-"));
+    try {
+      const big = (n: number) => `export const v = "${"x".repeat(n)}";`;
+      const files: Record<string, string> = {
+        "package.json": JSON.stringify({ name: "p" }),
+        "src/core/index.ts": "export {};",
+        "src/core/main.ts": "export {};",
+        "src/core/cli.ts": "export {};",
+        "src/core/engine.ts": big(900),
+        "src/core/parser.ts": big(800),
+        "src/core/small.ts": big(10),
+      };
+      for (const [p, c] of Object.entries(files)) {
+        await mkdir(join(dir, dirname(p)), { recursive: true });
+        await writeFile(join(dir, p), c);
+      }
+      const scan = await scanDetailed(dir);
+      const ctx = await buildContext(dir, scan, { filesPerModule: 4 });
+      const sent = ctx.files.map((f) => f.path);
+      expect(sent).toContain("src/core/engine.ts");
+      expect(sent).toContain("src/core/parser.ts");
+      expect(sent.filter((p) => /\/(index|main|cli)\.ts$/.test(p))).toHaveLength(2);
+      expect(sent).not.toContain("src/core/small.ts");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("context config files", () => {
+  it("sends build and CI config before source, and never secret files", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "repo-read-cfg-"));
+    try {
+      const files: Record<string, string> = {
+        "package.json": JSON.stringify({ name: "p", scripts: { build: "tsc -b" } }),
+        "tsconfig.json": '{"compilerOptions":{"strict":true}}',
+        "README.md": "# p",
+        ".github/workflows/ci.yml": "name: CI",
+        ".github/workflows/release.yml": "name: Release",
+        ".github/workflows/third.yml": "name: Third",
+        ".env": "SECRET=value-123456789",
+        "src/index.ts": "export const a = 1;",
+      };
+      for (const [p, c] of Object.entries(files)) {
+        await mkdir(join(dir, dirname(p)), { recursive: true });
+        await writeFile(join(dir, p), c);
+      }
+      const ctx = await buildContext(dir, await scanDetailed(dir));
+      const sent = ctx.files.map((f) => f.path);
+      expect(sent.slice(0, 4)).toEqual(["README.md", "package.json", "tsconfig.json", ".github/workflows/ci.yml"]);
+      expect(sent).toContain(".github/workflows/release.yml");
+      expect(sent).not.toContain(".github/workflows/third.yml");
+      expect(sent).not.toContain(".env");
+      expect(ctx.prompt).not.toContain("value-123456789");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("init --llm", () => {
   let dir: string;

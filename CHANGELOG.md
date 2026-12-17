@@ -2,6 +2,18 @@
 
 All packages are versioned together.
 
+## Unreleased
+
+### @sdlcopilot/repo-read
+- `--llm` works behind gateways: `ANTHROPIC_AUTH_TOKEN` is sent as a bearer token, and
+  `ANTHROPIC_MODEL` selects the model.
+- The model now sees build and CI config, and up to 5 files per module with at most 2 entry files,
+  so large logic files are no longer crowded out by thin `index` and `cli` files.
+- The prompt asks for contributor conventions that are visible in the cited files, and no longer
+  lets the model report the tool's own prompt rules as conventions.
+- Model text can no longer open or close a managed-section marker. Comment delimiters are defused
+  with non-breaking hyphens instead of being deleted, so the text still reads correctly.
+
 ## 0.1.0
 
 First release.

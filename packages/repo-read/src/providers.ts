@@ -3,7 +3,10 @@ import type { LlmProvider, LlmRequest } from "@sdlcopilot/core";
 export const DEFAULT_MODEL = "claude-sonnet-4-6";
 
 export interface AnthropicOptions {
-  apiKey: string;
+  /** Sent as `x-api-key`. */
+  apiKey?: string;
+  /** Sent as `Authorization: Bearer`. For gateways that issue tokens instead of API keys. */
+  authToken?: string;
   model?: string;
   baseUrl?: string;
   /** Injectable for tests. */
@@ -15,6 +18,10 @@ export function createAnthropicProvider(opts: AnthropicOptions): LlmProvider {
   const model = opts.model ?? DEFAULT_MODEL;
   const baseUrl = (opts.baseUrl ?? "https://api.anthropic.com").replace(/\/$/, "");
   const doFetch = opts.fetch ?? fetch;
+  if (!opts.apiKey && !opts.authToken) throw new Error("An API key or auth token is required.");
+  const auth: Record<string, string> = opts.apiKey
+    ? { "x-api-key": opts.apiKey }
+    : { authorization: `Bearer ${opts.authToken}` };
   return {
     name: "anthropic",
     model,
@@ -23,7 +30,7 @@ export function createAnthropicProvider(opts: AnthropicOptions): LlmProvider {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-api-key": opts.apiKey,
+          ...auth,
           "anthropic-version": "2023-06-01",
         },
         body: JSON.stringify({
@@ -62,10 +69,13 @@ export function createProvider(cfg: ProviderConfig): LlmProvider {
   const name = cfg.provider ?? "anthropic";
   if (name !== "anthropic") throw new Error(`Unknown provider "${name}". Supported: anthropic.`);
   const apiKey = cfg.env["ANTHROPIC_API_KEY"];
-  if (!apiKey) throw new Error("Set ANTHROPIC_API_KEY to use --llm.");
+  const authToken = cfg.env["ANTHROPIC_AUTH_TOKEN"];
+  if (!apiKey && !authToken) throw new Error("Set ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN for a gateway) to use --llm.");
   return createAnthropicProvider({
     apiKey,
-    model: cfg.model ?? cfg.env["REPO_READ_MODEL"],
+    authToken,
+    // Gateways often expose their own model names, so honour ANTHROPIC_MODEL as Claude Code does.
+    model: cfg.model ?? cfg.env["REPO_READ_MODEL"] ?? cfg.env["ANTHROPIC_MODEL"],
     baseUrl: cfg.env["ANTHROPIC_BASE_URL"],
   });
 }

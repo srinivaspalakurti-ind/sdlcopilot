@@ -21,8 +21,9 @@ npx @sdlcopilot/repo-read init --llm             # call the model, save and use 
 ```
 
 - **Opt-in.** Nothing leaves your machine unless you pass `--llm`.
-- **What is sent.** The detected facts, the README, entrypoints, and up to 3 key files per module, capped at about 60k characters. Files named like `.env`, `*.pem`, `id_rsa` or `secrets.*` are never sent, and tokens and passwords found in the sent text are replaced with `[REDACTED]`. Redaction is best effort, so read the `--dry-run` list first.
-- **Every claim cites files.** Statements that cite no file that was actually sent, or name an unknown module, are dropped.
+- **What is sent.** The detected facts, the README, build and CI config (`package.json`, `tsconfig*.json`, lint config, up to 2 workflow files), entrypoints, and up to 5 key files per module (at most 2 of them entry files), capped at about 60k characters. Files named like `.env`, `*.pem`, `id_rsa` or `secrets.*` are never sent, and tokens and passwords found in the sent text are replaced with `[REDACTED]`. Redaction is best effort, so read the `--dry-run` list first.
+- **Every claim cites files, but a citation is not proof.** Statements that cite no file that was actually sent, or name an unknown module, are dropped. That only shows the cited files exist and were seen by the model. It does not show that they support the claim, so read the cited file when a statement matters.
+- **Gateways.** Behind a proxy, set `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` (sent as a bearer token) instead of `ANTHROPIC_API_KEY`. `ANTHROPIC_MODEL` selects the model.
 - **Cached.** The result is saved to `.sdlcopilot/enrichment.json`. Plain `init` and `check` reuse it and never call a model, so CI stays deterministic and free. A repeat `--llm` run with unchanged input makes no call (use `--force` to override).
 - **Labelled.** Generated text says which model wrote it and from which files.
 - **Providers.** `--provider anthropic` (the default; model `--model` or `REPO_READ_MODEL`, endpoint `ANTHROPIC_BASE_URL`). The provider interface is small, so others can be added.
